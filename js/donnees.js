@@ -10,7 +10,7 @@ export const eu = n => EN ? '€' + nb(n) : nb(n) + ' €';
 export const pc = n => EN ? n + '%' : n + ' %';
 export const pl = (n, f, e, fs = f + 's', es = e + 's') => `${nb(n)} ${EN ? (n === 1 ? e : es) : (n < 2 ? f : fs)}`;
 export const date = (d, o = { weekday: 'long', day: 'numeric', month: 'long' }) => new Date(d).toLocaleDateString(EN ? 'en-GB' : 'fr-FR', o);
-export const heure = d => { const x = new Date(d), m = String(x.getMinutes()).padStart(2, '0'); return EN ? `${x.getHours()}:${m}` : `${x.getHours()} h${m === '00' ? '' : ' ' + m}`; };
+export const heure = d => { const x = new Date(d), m = String(x.getMinutes()).padStart(2, '0'); return EN ? `${x.getHours()}:${m}` : `${x.getHours()}\u00a0h${m === '00' ? '' : '\u00a0' + m}`; };
 
 export const COUL = { Jaune: ['#F5C400', '#171717', 'Yellow'], Vert: ['#2E9E4F', '#14110F', 'Green'], Bleu: ['#1F5FD6', '#fff', 'Blue'], Rouge: ['#D3262E', '#fff', 'Red'], Violet: ['#7A4CC2', '#fff', 'Purple'], Noir: ['#1C1C1C', '#fff', 'Black'], Rose: ['#E46AA5', '#14110F', 'Pink'], Orange: ['#F07D28', '#14110F', 'Orange'], Blanc: ['#fff', '#171717', 'White'] };
 export const cn = c => T(c, COUL[c][2]);
@@ -51,35 +51,73 @@ export function heures(total) {
 
 // ---------- contests ----------
 const NOMS = 'Enzo H,Gab H,Zoé F,Manon F,Eva F,Oscar H,Noah H,Rapha H,Léa F,Tom H,Inès F,Hugo H,Jade F,Lucas H,Chloé F,Malo H,Anna F,Sacha H,Lina F,Théo H,Nina F,Axel H,Rose F,Ilyes H,Maya F,Paul H,Alice F,Yanis H,Lou F,Jules H,Elsa F,Adam H,Clara F,Victor H,Salomé F,Robin H,Iris F,Mathis H,Louise F,Antoine H,Margot F,Simon H,Agathe F'.split(',').map(x => x.split(' '));
-export const CB = Array.from({ length: 30 }, (_, i) => ({ n: i + 1, c: i < 6 ? 'Jaune' : i < 12 ? 'Vert' : i < 18 ? 'Bleu' : i < 24 ? 'Rouge' : i < 28 ? 'Violet' : 'Noir', d: i / 30 }));
+// problems of a comp: z zones and t tops to reach on each, p points for a top, d difficulty from 0 to 1
+export const blocsContest = n => Array.from({ length: n }, (_, i) => { const d = i / n; return { n: i + 1, c: d < .2 ? 'Jaune' : d < .4 ? 'Vert' : d < .6 ? 'Bleu' : d < .8 ? 'Rouge' : d < .93 ? 'Violet' : 'Noir', d, z: 1, t: 1, p: 1000, nom: '', angle: '' }; });
+export const NIVEAUX = [T('Explorateur', 'Explorer'), T('Spécialiste', 'Specialist')];
+export const BAREMES = { zones: T('Tops, puis zones', 'Tops, then zones'), tops: T('Tops seuls', 'Tops only'), points: T('Points par bloc', 'Points per problem'), partage: T('Points partagés', 'Shared points') };
+export const EGALITES = { essais: T('Moins d’essais au total', 'Fewer attempts overall'), essaisTop: T('Moins d’essais sur les tops', 'Fewer attempts on tops'), flash: T('Plus de blocs flashés', 'More flashes'), aucun: T('Ex æquo', 'Tied') };
+export const VALIDATIONS = { soi: T('Le grimpeur', 'The climber'), binome: T('Un autre grimpeur', 'Another climber'), juge: T('Un juge', 'A judge') };
+const reglesDeBase = () => ({ support: 'murs', bareme: 'zones', egalite: 'essais', egalite2: 'aucun', pts: { zone: 200, flash: 100, essai: 10 }, meilleurs: 0, essaisMax: 0, validation: 'soi', genres: true, niveaux: [...NIVEAUX], equipe: 1,
+  chr: { mode: 'global', duree: 180, n: 3, v: 50, b: 4, r: 4 }, gel: 0, accepter: true, public: true, img: '', teinte: 'Violet', texte: '', cles: [], rub: [], ecoule: 0, plus: 0, pause: false, places: 0, grimpeurs: [], demandes: [] });
+export const MODELES = { classique: [T('Classique', 'Classic'), {}], points: [T('Aux points', 'Points'), { bareme: 'points', egalite: 'flash' }], partage: [T('Points partagés', 'Shared points'), { bareme: 'partage', egalite: 'essaisTop' }], vagues: [T('Par vagues', 'In waves'), { chr: { mode: 'vagues', duree: 180, n: 3, v: 50, b: 4, r: 10 } }], finale: [T('Finale, chrono par bloc', 'Final, timed problems'), { nb: 4, essaisMax: 0, validation: 'juge', chr: { mode: 'bloc', duree: 180, n: 3, v: 50, b: 4, r: 4 } }], duo: [T('En duo', 'In pairs'), { equipe: 2 }] };
+export const nouveauContest = (m, o) => { const { nb = 30, ...r } = structuredClone(MODELES[m]?.[1] || {}), c = { ...reglesDeBase(), ...r, ...o }; c.blocs ||= blocsContest(o.nb || nb); return c; };
 export const grimpeur = (nom, cat, niv) => ({ nom, cat, niv, res: {} });
-export function essayer(g, b, r) { // one attempt of a climber on a problem, true on a top
-  const x = g.res[b.n] ||= { e: 0, z: 0, t: 0 }; if (x.t) return false;
+export const niveauDe = (c, g) => Math.max(0, Math.min(c.niveaux.length - 1, Math.floor((g.niv - .1) / .75 * c.niveaux.length)));
+const boucle = (x, b) => b.t ? x.nt >= b.t : x.nz >= b.z;
+export const ouvert = (c, g, b) => { const x = g.res[b.n]; return !x || (!boucle(x, b) && !(c.essaisMax && x.e >= c.essaisMax)); };
+export function essayer(g, b, r) { // one attempt of a climber on a problem, true on a top. e attempts, z and t = attempt of the first zone and top, nz and nt = how many
+  const x = g.res[b.n] ||= { e: 0, z: 0, t: 0, nz: 0, nt: 0 }; if (boucle(x, b)) return false;
   x.e++; const p = 1 / (1 + Math.exp((b.d - g.niv) * 11));
-  if (r() < p * .72) { x.t = x.e; x.z ||= x.e; return true; }
-  if (!x.z && r() < p + .22) x.z = x.e;
+  if (r() < p * .72) { x.z ||= x.e; x.nz = b.z; if (b.t) { x.t ||= x.e; x.nt++; } return true; }
+  if (x.nz < b.z && r() < p + .22) { x.z ||= x.e; x.nz++; }
   return false;
 }
-export const score = g => { const v = Object.values(g.res); return { g, t: v.filter(x => x.t).length, z: v.filter(x => x.z).length, e: v.reduce((a, x) => a + x.e, 0) }; };
-export const classer = (c, cat) => c.grimpeurs.filter(g => !cat || g.cat === cat).map(score).sort((a, b) => b.t - a.t || b.z - a.z || a.e - b.e || a.g.nom.localeCompare(b.g.nom));
-export const parBloc = c => CB.map(b => ({ ...b, t: c.grimpeurs.filter(g => g.res[b.n]?.t).length }));
-function peupler(graine, n, essais, part = 1) {
-  const r = rng(graine), l = NOMS.slice(0, n).map(([a, b], i) => grimpeur(a, b, Math.max(.1, .78 - i * .015 + (r() - .5) * .12)));
-  for (const g of l) for (const b of CB) for (let k = 0; k < essais && b.d < g.niv + .3 && r() < part; k++) if (r() < .82 && essayer(g, b, r)) break;
-  return l;
+export function score(c, g, topeurs) {
+  let l = [];
+  for (const b of c.blocs) {
+    const x = g.res[b.n]; if (!x?.e) continue;
+    const t = Math.min(x.nt, b.t), z = x.nt ? b.z : Math.min(x.nz, b.z), f = t && x.t === 1 ? 1 : 0;
+    const p = c.bareme === 'partage' ? (t ? b.p / topeurs[b.n] : 0) : c.bareme === 'points' && (t || z) ? Math.max(0, t * b.p + z * c.pts.zone + f * c.pts.flash - ((t ? x.t : x.z) - 1) * c.pts.essai) : 0;
+    l.push({ t, z, e: x.e, eT: t ? x.t : 0, f, p });
+  }
+  if (c.meilleurs) l = l.sort((a, b) => b.p - a.p || b.t - a.t || b.z - a.z || a.e - b.e).slice(0, c.meilleurs);
+  const s = k => l.reduce((a, x) => a + x[k], 0); return { gs: [g], nom: g.nom, t: s('t'), z: s('z'), e: s('e'), eT: s('eT'), f: s('f'), p: s('p') };
 }
-const H = 3600e3;
+const DEPART = { essais: (a, b) => a.e - b.e, essaisTop: (a, b) => a.eT - b.eT, flash: (a, b) => b.f - a.f, aucun: () => 0 };
+export function classer(c, cat = '', niv = '') { // best first, with the rank r, shared when nothing separates two results
+  const topeurs = Object.fromEntries(c.blocs.map(b => [b.n, c.grimpeurs.filter(g => b.t && g.res[b.n]?.nt).length]));
+  let l = c.grimpeurs.filter(g => c.equipe > 1 || ((!cat || !c.genres || g.cat === cat) && (niv === '' || niveauDe(c, g) === +niv))).map(g => score(c, g, topeurs));
+  if (c.equipe > 1) { const q = []; for (let i = 0; i < l.length; i += c.equipe) q.push(l.slice(i, i + c.equipe).reduce((a, x) => ({ gs: [...a.gs, ...x.gs], nom: a.nom + ', ' + x.nom, t: a.t + x.t, z: a.z + x.z, e: a.e + x.e, eT: a.eT + x.eT, f: a.f + x.f, p: a.p + x.p }))); l = q; }
+  l.forEach(x => { x.p = Math.round(x.p); });
+  const cmp = (a, b) => (c.bareme === 'points' || c.bareme === 'partage' ? b.p - a.p : b.t - a.t || (c.bareme === 'zones' ? b.z - a.z : 0)) || DEPART[c.egalite](a, b) || (c.egalite === 'aucun' ? 0 : DEPART[c.egalite2](a, b));
+  l.sort((a, b) => cmp(a, b) || a.nom.localeCompare(b.nom)); l.forEach((x, i) => { x.r = i && !cmp(l[i - 1], x) ? l[i - 1].r : i + 1; }); return l;
+}
+export const parBloc = c => c.blocs.map(b => ({ ...b, tp: c.grimpeurs.filter(g => b.t ? g.res[b.n]?.nt : g.res[b.n]?.nz >= b.z).length }));
+// the clock: { t label, ms shown, fin true when the comp is over, reste total time left }
+export function horloge(c) {
+  const M = 60e3, h = c.chr, e = c.ecoule; if (h.mode === 'sans') return { t: T('Temps écoulé', 'Elapsed'), ms: e, fin: false, reste: Infinity };
+  if (h.mode === 'global') { const r = h.duree * M + c.plus - e; return { t: T('Temps restant', 'Time left'), ms: r, fin: r <= 0, reste: r }; }
+  const n = h.mode === 'vagues' ? h.n : c.blocs.length, d = (h.mode === 'vagues' ? h.v : h.b) * M, cy = d + h.r * M, i = Math.floor(e / cy), dans = e - i * cy, tot = n * cy - h.r * M - e, quoi = h.mode === 'vagues' ? T('Vague', 'Wave') : T('Rotation', 'Round');
+  return { t: dans < d ? `${quoi} ${Math.min(n, i + 1)} ${T('sur', 'of')} ${n}` : `${T('Repos avant', 'Rest before')} ${quoi.toLowerCase()} ${i + 2}`, ms: dans < d ? d - dans : cy - dans, fin: tot <= 0, reste: tot };
+}
+function peupler(c, graine, n, essais, part = 1) {
+  const r = rng(graine), l = NOMS.slice(0, n).map(([a, b], i) => grimpeur(a, b, Math.max(.1, .78 - i * .015 + (r() - .5) * .12)));
+  for (const g of l) for (const b of c.blocs) for (let k = 0; k < essais && b.d < g.niv + .3 && r() < part; k++) if (r() < .82 && essayer(g, b, r)) break;
+  c.grimpeurs = l; return c;
+}
 export const contests = () => [
-  { id: 'jeudi', nom: T('Contest du jeudi', 'Thursday comp'), phase: 'direct', debut: new Date(2026, 11, 17, 19), fin: new Date(2026, 11, 17, 22), reste: 1 * H + 58 * 60e3 + 7e3, places: 60, support: 'murs', bareme: 'zones', accepter: true, public: true, grimpeurs: peupler(5, 41, 3, .68), demandes: [['clem.b', 'F', .6], ['jules_v', 'H', .45]] },
-  { id: 'inter', nom: T('Inter-salles de février', 'February inter-gym comp'), phase: 'avenir', debut: new Date(2027, 1, 6, 14), fin: new Date(2027, 1, 6, 19), places: 120, support: 'murs', bareme: 'zones', accepter: true, public: true, grimpeurs: peupler(8, 26, 0), demandes: [['nora.k', 'F', .7], ['basile', 'H', .5], ['sam_bloc', 'H', .55]] },
-  { id: 'kilter', nom: T('Soirée Kilter', 'Kilter night'), phase: 'fini', debut: new Date(2026, 10, 19, 19), fin: new Date(2026, 10, 19, 22), places: 40, support: 'kilter', bareme: 'tops', accepter: false, public: true, grimpeurs: peupler(3, 34, 4), demandes: [] }];
+  peupler(nouveauContest('classique', { id: 'jeudi', nom: T('Contest du jeudi', 'Thursday comp'), phase: 'direct', debut: new Date(2026, 11, 17, 19), fin: new Date(2026, 11, 17, 22), ecoule: 41 * 60e3 + 53e3, places: 60, demandes: [['clem.b', 'F', .6], ['jules_v', 'H', .45]], img: 'img/murs/15.jpg', teinte: 'Bleu', texte: T('30 blocs, tous niveaux. Viens comme tu es.', '30 problems, all levels. Come as you are.'),
+    cles: [{ t: T('Finale', 'Final'), d: '2026-12-17T21:15' }, { t: T('Remise des prix', 'Prize-giving'), d: '2026-12-17T21:45' }], rub: [{ t: T('À gagner', 'Prizes'), x: T('Un mois d’abonnement pour chaque première place.', 'A month’s membership for each first place.') }, { t: T('Matériel', 'Gear'), x: T('Chaussons prêtés sur place.', 'Shoes lent on site.') }] }), 5, 41, 3, .68),
+  peupler(nouveauContest('classique', { id: 'inter', nom: T('Inter-salles de février', 'February inter-gym comp'), phase: 'avenir', debut: new Date(2027, 1, 6, 14), fin: new Date(2027, 1, 6, 19), places: 120, demandes: [['nora.k', 'F', .7], ['basile', 'H', .5], ['sam_bloc', 'H', .55]], img: 'img/murs/22.jpg', teinte: 'Rouge', chr: { mode: 'vagues', duree: 300, n: 2, v: 120, b: 4, r: 30 }, texte: T('Trois salles, un seul classement.', 'Three gyms, one ranking.'),
+    cles: [{ t: T('Fin des inscriptions', 'Sign-up closes'), d: '2027-02-03T20:00' }, { t: T('Première vague', 'First wave'), d: '2027-02-06T14:00' }, { t: T('Remise des prix', 'Prize-giving'), d: '2027-02-06T18:45' }], rub: [{ t: T('Au programme', 'Programme'), x: T('Deux vagues de deux heures, puis les prix.', 'Two waves of two hours, then the prizes.') }, { t: T('Accès', 'Getting here'), x: T('Parking gratuit, vestiaires ouverts dès 13 h.', 'Free parking, changing rooms open from 1 pm.') }] }), 8, 26, 0),
+  peupler(nouveauContest('classique', { id: 'kilter', nom: T('Soirée Kilter', 'Kilter night'), phase: 'fini', debut: new Date(2026, 10, 19, 19), fin: new Date(2026, 10, 19, 22), places: 40, support: 'kilter', bareme: 'tops', accepter: false, img: 'img/murs/4.jpg', teinte: 'Orange', texte: T('30 blocs sur le Kilter.', '30 problems on the Kilter.') }), 3, 34, 4)];
 
 // ---------- news, network, suppliers, team ----------
 export const GENRES = { evenement: T('Événement', 'Event'), promo: T('Promo', 'Offer'), info: T('Info', 'Info') };
 export const annonces = () => [
-  { id: 1, genre: 'evenement', titre: T('Contest du jeudi', 'Thursday comp'), texte: T('30 blocs, tous niveaux. Inscription dans l’app, on ouvre le mur à 19 h.', '30 problems, all levels. Sign up in the app, the wall opens at 7 pm.'), quand: '2026-12-17T19:00', publie: new Date(2026, 11, 14, 10), img: 'img/murs/15.jpg' },
-  { id: 2, genre: 'info', titre: T('Nouveau dévers', 'New overhang'), texte: T('8 blocs ouverts cette semaine, du 5A au 7B.', '8 new problems this week, from 5A to 7B.'), publie: new Date(2026, 11, 8, 18), img: 'img/murs/22.jpg' },
-  { id: 3, genre: 'promo', titre: T('Le midi à 9 €', '€9 at lunchtime'), texte: T('Du lundi au vendredi, entrée avant 14 h.', 'Monday to Friday, entry before 2 pm.'), publie: new Date(2026, 11, 1, 9) }];
+  { id: 1, genre: 'evenement', titre: T('Contest du jeudi', 'Thursday comp'), texte: T('30 blocs, tous niveaux. Inscription dans l’app, on ouvre le mur à 19 h.', '30 problems, all levels. Sign up in the app, the wall opens at 7 pm.'), quand: '2026-12-17T19:00', fin: '2026-12-17T22:00', cles: [{ t: T('Finale', 'Final'), d: '2026-12-17T21:15' }], rub: [{ t: T('À gagner', 'Prizes'), x: T('Un mois d’abonnement pour chaque première place.', 'A month’s membership for each first place.') }], publie: new Date(2026, 11, 14, 10), img: 'img/murs/15.jpg' },
+  { id: 2, genre: 'info', titre: T('Nouveau dévers', 'New overhang'), texte: T('8 blocs ouverts cette semaine, du 5A au 7B.', '8 new problems this week, from 5A to 7B.'), cles: [], rub: [], publie: new Date(2026, 11, 8, 18), img: 'img/murs/22.jpg' },
+  { id: 3, genre: 'promo', titre: T('Le midi à 9 €', '€9 at lunchtime'), texte: T('Du lundi au vendredi, entrée avant 14 h.', 'Monday to Friday, entry before 2 pm.'), fin: '2027-01-31T14:00', cles: [], rub: [], publie: new Date(2026, 11, 1, 9) }];
 export const fils = () => [
   { id: 'canal', salle: T('Salle du Canal', 'Canal gym'), objet: T('Prêt de macros', 'Macros to borrow'), neuf: true, msgs: [[T('Salle du Canal', 'Canal gym'), T('On rouvre mardi, qui a un jeu de macros à prêter ?', 'We reset on Tuesday, who can lend us a set of macros?'), T('il y a 20 min', '20 min ago')]] },
   { id: 'nord', salle: T('Salle Nord', 'North gym'), objet: T('Ouvreuse en janvier', 'Setter in January'), neuf: true, msgs: [[T('Salle Nord', 'North gym'), T('Ouvreuse dispo du 4 au 8 janvier, on partage les frais ?', 'Setter free from 4 to 8 January, shall we split the cost?'), T('il y a 2 h', '2 h ago')], [T('Salle du Canal', 'Canal gym'), T('Partant pour le 6 et le 7.', 'In for the 6th and 7th.'), T('il y a 1 h', '1 h ago')]] },
