@@ -1,6 +1,6 @@
 # KrimpOS, démo de l'espace salles
 
-Démo cliquable de l'espace que Krimp propose aux salles d'escalade : https://athaus45.github.io/krimp-salles/
+Démo cliquable de l'espace que Krimp propose aux salles d'escalade : https://tadz-cbl.github.io/krimp-salles/
 
 Toutes les données sont des exemples. Rien n'est enregistré ni envoyé : recharger la page remet la démo à zéro.
 
